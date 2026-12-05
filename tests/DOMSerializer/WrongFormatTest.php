@@ -127,3 +127,42 @@ test('node content contains empty array empty mark gets rendered correctly', fun
 
     expect($result)->toEqual('<a target="_blank" rel="noopener noreferrer nofollow" href="https://tiptap.dev">Example Link</a>');
 });
+
+test('duplicated mark inherited from a sibling does not crash the serializer', function () {
+    // The second text node lists bold twice and continues the first node's bold.
+    // Tiptap's schema rejects a node with the same mark twice, so this input is
+    // invalid. It renders nested, as Tiptap JS does for the same JSON.
+    $document = [
+        'type' => 'doc',
+        'content' => [
+            [
+                'type' => 'paragraph',
+                'content' => [
+                    [
+                        'type' => 'text',
+                        'text' => 'a',
+                        'marks' => [
+                            ['type' => 'bold'],
+                        ],
+                    ],
+                    [
+                        'type' => 'text',
+                        'text' => 'b',
+                        'marks' => [
+                            ['type' => 'bold'],
+                            ['type' => 'bold'],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+    ];
+
+    $result = (new Editor([
+        'extensions' => [
+            new StarterKit,
+        ],
+    ]))->setContent($document)->getHTML();
+
+    expect($result)->toEqual('<p><strong>a<strong>b</strong></strong></p>');
+});

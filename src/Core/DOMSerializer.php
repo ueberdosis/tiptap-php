@@ -17,30 +17,110 @@ class DOMSerializer
         $this->schema = $schema;
     }
 
-    private function renderNode($node, $previousNode = null, $nextNode = null, &$markStack = []): string
+    /**
+     * Renders a list of sibling nodes, wrapping runs of them in their shared
+     * mark tags. Open tags carry over to the next sibling from the outside in,
+     * as long as it asks for them. The first open tag it does not ask for is
+     * closed, along with every tag inside it, even ones it does ask for.
+     */
+    private function renderChildren($nodes): string
     {
         $html = [];
-        $markTagsToClose = [];
+        // mark tags wrapping the nodes rendered so far, outermost first
+        $openMarks = [];
 
-        if (isset($node->marks)) {
-            foreach ($node->marks as $mark) {
-                foreach ($this->schema->marks as $class) {
-                    $renderClass = $class;
+        foreach ($nodes as $node) {
+            // marks this node asks for that no open tag covers yet
+            $missing = $this->renderableMarks($node);
+            $kept = 0;
 
-                    if (! $this->isMarkOrNode($mark, $renderClass)) {
-                        continue;
-                    }
+            // keep open tags from the outside in, up to the first one the node does not ask for
+            foreach ($openMarks as $openMark) {
+                $key = $this->findMarkKey($openMark, $missing);
 
-                    if (! $this->markShouldOpen($mark, $previousNode)) {
-                        continue;
-                    }
+                if ($key === null) {
+                    break;
+                }
 
-                    $html[] = $this->renderOpeningTag($renderClass, $mark);
-                    # push recently created mark tag to the stack
-                    $markStack[] = [$renderClass, $mark];
+                // one open tag covers one entry, so a mark listed twice needs two tags
+                unset($missing[$key]);
+                $kept++;
+            }
+
+            $marksToClose = array_splice($openMarks, $kept);
+            $html[] = $this->closeMarks($marksToClose);
+
+            foreach ($missing as [$extension, $mark]) {
+                $html[] = $this->renderOpeningTag($extension, $mark);
+                $openMarks[] = [$extension, $mark];
+            }
+
+            $html[] = $this->renderNode($node);
+        }
+
+        $html[] = $this->closeMarks($openMarks);
+
+        return join($html);
+    }
+
+    /**
+     * The node's marks paired with the schema extension that renders each, in
+     * document order. Marks with no extension in the schema are dropped.
+     *
+     * @return array<array{0: object, 1: object}>
+     */
+    private function renderableMarks($node): array
+    {
+        $markTags = [];
+
+        foreach ($node->marks ?? [] as $mark) {
+            foreach ($this->schema->marks as $extension) {
+                if ($this->isMarkOrNode($mark, $extension)) {
+                    $markTags[] = [$extension, $mark];
                 }
             }
         }
+
+        return $markTags;
+    }
+
+    /**
+     * Key of the first entry in $markTags equal to $markTag, or null.
+     */
+    private function findMarkKey(array $markTag, array $markTags): ?int
+    {
+        [$extension, $mark] = $markTag;
+
+        foreach ($markTags as $key => [$otherExtension, $otherMark]) {
+            if ($extension === $otherExtension && $mark == $otherMark) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Closing tags for $markTags, innermost first.
+     */
+    private function closeMarks(array $markTags): string
+    {
+        $html = [];
+
+        foreach (array_reverse($markTags) as [$extension, $mark]) {
+            $html[] = $this->renderClosingTag($extension->renderHTML($mark));
+        }
+
+        return join($html);
+    }
+
+    /**
+     * Renders a single node and its children. Does not render the node's own
+     * marks — see renderChildren().
+     */
+    private function renderNode($node): string
+    {
+        $html = [];
 
         foreach ($this->schema->nodes as $extension) {
             if (! $this->isMarkOrNode($node, $extension)) {
@@ -60,13 +140,7 @@ class DOMSerializer
         }
         // child nodes
         elseif (isset($node->content)) {
-            $nestedNodeMarkStack = [];
-            foreach ($node->content as $index => $nestedNode) {
-                $previousNestedNode = $node->content[$index - 1] ?? null;
-                $nextNestedNode = $node->content[$index + 1] ?? null;
-
-                $html[] = $this->renderNode($nestedNode, $previousNestedNode, $nextNestedNode, $nestedNodeMarkStack);
-            }
+            $html[] = $this->renderChildren($node->content);
         }
         // renderText($node)
         elseif (isset($extension) && method_exists($extension, 'renderText')) {
@@ -85,117 +159,12 @@ class DOMSerializer
             $html[] = $this->renderClosingTag($extension->renderHTML($node));
         }
 
-        if (isset($node->marks)) {
-            foreach (array_reverse($node->marks) as $mark) {
-                foreach ($this->schema->marks as $extension) {
-                    if (! $this->isMarkOrNode($mark, $extension)) {
-                        continue;
-                    }
-
-                    if (! $this->markShouldClose($mark, $nextNode)) {
-                        continue;
-                    }
-
-                    # remember which mark tags to close
-                    $markTagsToClose[] = [$extension, $mark];
-                }
-            }
-            # close mark tags and reopen when necessary
-            $html = array_merge($html, $this->closeAndReopenTags($markTagsToClose, $markStack));
-        }
-
         return join($html);
-    }
-
-    private function closeAndReopenTags(array $markTagsToClose, array &$markStack): array
-    {
-        $markTagsToReopen = [];
-        $closingTags = $this->closeMarkTags($markTagsToClose, $markStack, $markTagsToReopen);
-        $reopeningTags = $this->reopenMarkTags($markTagsToReopen, $markStack);
-
-        return array_merge($closingTags, $reopeningTags);
-    }
-
-    private function closeMarkTags($markTagsToClose, &$markStack, &$markTagsToReopen): array
-    {
-        $html = [];
-        while (! empty($markTagsToClose)) {
-            # close mark tag from the top of the stack
-            $markTag = array_pop($markStack);
-            $markExtension = $markTag[0];
-            $mark = $markTag[1];
-            $html[] = $this->renderClosingTag($markExtension->renderHTML($mark));
-
-            # check if the last closed tag is overlapping and has to be reopened
-            # find the first matching mark to close
-            $foundIndex = null;
-            foreach ($markTagsToClose as $index => $markToClose) {
-                if ($markExtension == $markToClose[0] && $mark == $markToClose[1]) {
-                    $foundIndex = $index;
-
-                    break;
-                }
-            }
-
-            if ($foundIndex === null) {
-                $markTagsToReopen[] = $markTag;
-            } else {
-                # specific mark tag does not have to be reopened, but deleted from the 'to close' list
-                unset($markTagsToClose[$foundIndex]);
-                $markTagsToClose = array_values($markTagsToClose); // Re-index array
-            }
-        }
-
-        return $html;
-    }
-
-    private function reopenMarkTags($markTagsToReopen, &$markStack): array
-    {
-        $html = [];
-        # reopen the overlapping mark tags and push them to the stack
-        foreach (array_reverse($markTagsToReopen) as $markTagToOpen) {
-            $renderClass = $markTagToOpen[0];
-            $mark = $markTagToOpen[1];
-            $html[] = $this->renderOpeningTag($renderClass, $mark);
-            $markStack[] = [$renderClass, $mark];
-        }
-
-        return $html;
     }
 
     private function isMarkOrNode($markOrNode, $renderClass): bool
     {
         return isset($markOrNode->type) && $markOrNode->type === $renderClass::$name;
-    }
-
-    private function markShouldOpen($mark, $previousNode): bool
-    {
-        return $this->nodeHasMark($previousNode, $mark);
-    }
-
-    private function markShouldClose($mark, $nextNode): bool
-    {
-        return $this->nodeHasMark($nextNode, $mark);
-    }
-
-    private function nodeHasMark($node, $mark): bool
-    {
-        if (! $node) {
-            return true;
-        }
-
-        if (! property_exists($node, 'marks')) {
-            return true;
-        }
-
-        // The other node has same mark
-        foreach ($node->marks as $otherMark) {
-            if ($mark == $otherMark) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private function renderOpeningTag($extension, $nodeOrMark, $renderHTML = false)
@@ -393,22 +362,11 @@ class DOMSerializer
 
     public function process(array $value): string
     {
-        $html = [];
-
         // transform document to object
         $this->document = json_decode(json_encode($value));
 
         $content = is_array($this->document->content) ? $this->document->content : [];
 
-        $markStack = [];
-
-        foreach ($content as $index => $node) {
-            $previousNode = $content[$index - 1] ?? null;
-            $nextNode = $content[$index + 1] ?? null;
-
-            $html[] = $this->renderNode($node, $previousNode, $nextNode, $markStack);
-        }
-
-        return join($html);
+        return $this->renderChildren($content);
     }
 }

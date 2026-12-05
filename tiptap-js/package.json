@@ -1,0 +1,25 @@
+{
+  "name": "tiptap-js-reference",
+  "private": true,
+  "type": "module",
+  "description": "Renders Tiptap JSON with the official JS packages, as a reference for tiptap-php.",
+  "scripts": {
+    "render": "node render.mjs"
+  },
+  "dependencies": {
+    "@tiptap/core": "3.35.1",
+    "@tiptap/extension-details": "3.35.1",
+    "@tiptap/extension-highlight": "3.35.1",
+    "@tiptap/extension-image": "3.35.1",
+    "@tiptap/extension-list": "3.35.1",
+    "@tiptap/extension-mention": "3.35.1",
+    "@tiptap/extension-subscript": "3.35.1",
+    "@tiptap/extension-superscript": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
+    "@tiptap/extension-text-align": "3.35.1",
+    "@tiptap/extension-text-style": "3.35.1",
+    "@tiptap/html": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1"
+  }
+}

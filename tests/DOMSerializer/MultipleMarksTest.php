@@ -4,6 +4,7 @@ namespace Tiptap\Tests\HTMLOutput\Mix;
 
 use Tiptap\Editor;
 use Tiptap\Extensions\StarterKit;
+use Tiptap\Marks\Link;
 use Tiptap\Marks\TextStyle;
 
 test('multiple marks get rendered correctly', function () {
@@ -255,3 +256,78 @@ test('renders duplicate mark types as nested elements', function () {
 
     expect($result)->toEqual('<p><strong><span><span>Example</span></span></strong> Text</p>');
 });
+
+function renderParagraphWithMarks(array $nodes): string
+{
+    $content = array_map(fn ($node) => [
+        'type' => 'text',
+        'text' => $node[0],
+        'marks' => array_map(
+            fn ($mark) => is_array($mark) ? $mark : ['type' => $mark],
+            $node[1],
+        ),
+    ], $nodes);
+
+    return (new Editor([
+        'extensions' => [new StarterKit, new Link],
+    ]))->setContent([
+        'type' => 'doc',
+        'content' => [['type' => 'paragraph', 'content' => $content]],
+    ])->getHTML();
+}
+
+test('renders overlapping marks', function (array $nodes, string $expected) {
+    expect(renderParagraphWithMarks($nodes))->toEqual($expected);
+})->with([
+    'mark closes and reopens around another mark' => [
+        [['a', ['bold']], ['b', ['italic']], ['c', ['bold']]],
+        '<p><strong>a</strong><em>b</em><strong>c</strong></p>',
+    ],
+    'same marks in a different order stay open' => [
+        [['a', ['bold', 'italic']], ['b', ['italic', 'bold']]],
+        '<p><strong><em>ab</em></strong></p>',
+    ],
+    'three marks stacked over consecutive nodes' => [
+        [['a', ['bold']], ['b', ['bold', 'italic']], ['c', ['bold', 'italic', 'strike']], ['d', ['italic']]],
+        '<p><strong>a<em>b<s>c</s></em></strong><em>d</em></p>',
+    ],
+    'outer mark stays open while an inner mark comes and goes' => [
+        [['a', [['type' => 'link', 'attrs' => ['href' => 'https://tiptap.dev']]]],
+         ['b', [['type' => 'link', 'attrs' => ['href' => 'https://tiptap.dev']], 'bold']],
+         ['c', [['type' => 'link', 'attrs' => ['href' => 'https://tiptap.dev']]]]],
+        '<p><a target="_blank" rel="noopener noreferrer nofollow" href="https://tiptap.dev">a<strong>b</strong>c</a></p>',
+    ],
+    'same mark with different attributes renders separate tags' => [
+        [['a', [['type' => 'link', 'attrs' => ['href' => 'https://tiptap.dev']]]],
+         ['b', [['type' => 'link', 'attrs' => ['href' => 'https://example.com']]]]],
+        '<p><a target="_blank" rel="noopener noreferrer nofollow" href="https://tiptap.dev">a</a>'
+            . '<a target="_blank" rel="noopener noreferrer nofollow" href="https://example.com">b</a></p>',
+    ],
+]);
+
+test('renders duplicate marks across sibling nodes as nested elements', function (array $nodes, string $expected) {
+    expect(renderParagraphWithMarks($nodes))->toEqual($expected);
+})->with([
+    'duplicate on both nodes' => [
+        [['a', ['bold', 'bold']], ['b', ['bold', 'bold']]],
+        '<p><strong><strong>ab</strong></strong></p>',
+    ],
+    'duplicate on the first node only' => [
+        [['a', ['bold', 'bold']], ['b', ['bold']]],
+        '<p><strong><strong>a</strong>b</strong></p>',
+    ],
+    'duplicate on the second node only' => [
+        [['a', ['bold']], ['b', ['bold', 'bold']]],
+        '<p><strong>a<strong>b</strong></strong></p>',
+    ],
+    'duplicate separated by another mark' => [
+        [['a', ['bold', 'italic', 'bold']], ['b', ['bold']]],
+        '<p><strong><em><strong>a</strong></em>b</strong></p>',
+    ],
+    'same type with different attributes (invalid in Tiptap)' => [
+        [['a', [['type' => 'link', 'attrs' => ['href' => 'https://tiptap.dev']],
+                ['type' => 'link', 'attrs' => ['href' => 'https://example.com']]]]],
+        '<p><a target="_blank" rel="noopener noreferrer nofollow" href="https://tiptap.dev">'
+            . '<a target="_blank" rel="noopener noreferrer nofollow" href="https://example.com">a</a></a></p>',
+    ],
+]);

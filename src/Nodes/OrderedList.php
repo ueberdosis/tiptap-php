@@ -30,7 +30,7 @@ class OrderedList extends Node
         return [
             'start' => [
                 'parseHTML' => fn ($DOMNode) => (int) $DOMNode->getAttribute('start') ?: null,
-                'renderHTML' => fn ($attributes) => ($attributes->start ?? null) ? ['start' => $attributes->start] : null,
+                'renderHTML' => fn ($attributes) => ($attributes->start ?? null) !== null && (int) $attributes->start !== 1 ? ['start' => $attributes->start] : null,
             ],
         ];
     }

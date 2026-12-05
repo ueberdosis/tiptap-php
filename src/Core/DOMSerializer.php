@@ -21,7 +21,8 @@ class DOMSerializer
      * Renders a list of sibling nodes, wrapping runs of them in their shared
      * mark tags. Open tags carry over to the next sibling from the outside in,
      * as long as it asks for them. The first open tag it does not ask for is
-     * closed, along with every tag inside it, even ones it does ask for.
+     * closed, along with every tag inside it. Closed tags it does ask for are
+     * opened again before any new tag, so they stay on the outside.
      */
     private function renderChildren($nodes): string
     {
@@ -50,7 +51,19 @@ class DOMSerializer
             $marksToClose = array_splice($openMarks, $kept);
             $html[] = $this->closeMarks($marksToClose);
 
-            foreach ($missing as [$extension, $mark]) {
+            // closed tags the node still asks for, in the order they were open
+            $marksToReopen = [];
+
+            foreach ($marksToClose as $closedMark) {
+                $key = $this->findMarkKey($closedMark, $missing);
+
+                if ($key !== null) {
+                    $marksToReopen[] = $missing[$key];
+                    unset($missing[$key]);
+                }
+            }
+
+            foreach (array_merge($marksToReopen, $missing) as [$extension, $mark]) {
                 $html[] = $this->renderOpeningTag($extension, $mark);
                 $openMarks[] = [$extension, $mark];
             }

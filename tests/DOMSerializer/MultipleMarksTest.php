@@ -297,6 +297,13 @@ test('renders overlapping marks', function (array $nodes, string $expected) {
          ['c', [['type' => 'link', 'attrs' => ['href' => 'https://tiptap.dev']]]]],
         '<p><a target="_blank" rel="noopener noreferrer nofollow" href="https://tiptap.dev">a<strong>b</strong>c</a></p>',
     ],
+    'continuing mark reopens before a new mark' => [
+        [['a', ['bold', ['type' => 'link', 'attrs' => ['href' => 'https://tiptap.dev']]]],
+         ['b', ['italic', ['type' => 'link', 'attrs' => ['href' => 'https://tiptap.dev']]]],
+         ['c', [['type' => 'link', 'attrs' => ['href' => 'https://tiptap.dev']]]]],
+        '<p><strong><a target="_blank" rel="noopener noreferrer nofollow" href="https://tiptap.dev">a</a></strong>'
+            . '<a target="_blank" rel="noopener noreferrer nofollow" href="https://tiptap.dev"><em>b</em>c</a></p>',
+    ],
     'same mark with different attributes renders separate tags' => [
         [['a', [['type' => 'link', 'attrs' => ['href' => 'https://tiptap.dev']]]],
          ['b', [['type' => 'link', 'attrs' => ['href' => 'https://example.com']]]]],

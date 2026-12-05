@@ -67,7 +67,7 @@ class DOMSerializer
      * The node's marks paired with the schema extension that renders each, in
      * document order. Marks with no extension in the schema are dropped.
      *
-     * @return array<array{0: object, 1: object}>
+     * @return list<array{mixed, mixed}> pairs of extension and mark
      */
     private function renderableMarks($node): array
     {

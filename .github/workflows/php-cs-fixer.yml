@@ -1,4 +1,4 @@
-name: Check & fix styling
+name: Check styling
 
 on:
   push:
@@ -14,6 +14,9 @@ on:
       - next
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   php-cs-fixer:
     runs-on: ubuntu-latest
@@ -22,17 +25,17 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.head_ref }}
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          persist-credentials: false
 
-      # Fork PRs get a read-only token, so they are only checked, not fixed.
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+
+      - name: Run composer install
+        run: composer install -n --prefer-dist
+
+      # Fails if any file needs fixing. Run `composer format` locally to fix.
       - name: Run PHP CS Fixer
-        uses: docker://oskarstark/php-cs-fixer-ga
-        with:
-          args: --config=.php_cs.dist.php --allow-risky=yes ${{ github.event.pull_request.head.repo.fork && '--dry-run --diff' || '' }}
-
-      - name: Commit changes
-        if: ${{ !github.event.pull_request.head.repo.fork }}
-        uses: stefanzweifel/git-auto-commit-action@v4
-        with:
-          commit_message: Fix styling
+        run: vendor/bin/php-cs-fixer fix --config=.php_cs.dist.php --allow-risky=yes --dry-run --diff

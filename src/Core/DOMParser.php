@@ -24,9 +24,11 @@ class DOMParser
     {
         $this->setDocument($value);
 
-        $content = $this->processChildren(
-            $this->getDocumentBody()
-        );
+        $body = $this->getDocumentBody();
+
+        // HTML with nothing for the body (an empty string, only comments, or only elements
+        // libxml moves to the head, like <style> or <meta>) has no body element at all.
+        $content = $body === null ? [] : $this->processChildren($body);
 
         return [
             'type' => $this->schema->topNode::$name,
@@ -61,9 +63,11 @@ class DOMParser
         return '<?xml encoding="utf-8" ?>' . $value;
     }
 
-    private function getDocumentBody(): DOMElement
+    private function getDocumentBody(): ?DOMElement
     {
-        return $this->DOM->getElementsByTagName('body')->item(0);
+        $body = $this->DOM->getElementsByTagName('body')->item(0);
+
+        return $body instanceof DOMElement ? $body : null;
     }
 
     private function processChildren($node): array

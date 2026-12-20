@@ -1,6 +1,7 @@
 <?php
 
 use Tiptap\Editor;
+use Tiptap\Nodes\Document;
 use Tiptap\Nodes\Paragraph;
 use Tiptap\Nodes\Table;
 use Tiptap\Nodes\TableCell;
@@ -226,4 +227,19 @@ test('table node gets rendered correctly', function () {
         '</tbody></table>';
 
     expect($result)->toEqual($html);
+});
+
+test('a wrapper around the table keeps rows inside the table body', function () {
+    $table = new class extends Table {
+        public function renderHTML($node, $HTMLAttributes = [])
+        {
+            return ['div', ['class' => 'table-wrapper'], parent::renderHTML($node, $HTMLAttributes)];
+        }
+    };
+
+    $html = (new Editor([
+        'extensions' => [new Document, $table, new TableRow, new TableCell, new Paragraph, new Text],
+    ]))->setContent('<table><tbody><tr><td><p>Cell</p></td></tr></tbody></table>')->getHTML();
+
+    expect($html)->toEqual('<div class="table-wrapper"><table><tbody><tr><td><p>Cell</p></td></tr></tbody></table></div>');
 });

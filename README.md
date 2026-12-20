@@ -353,6 +353,19 @@ class CustomNode extends Node
 }
 ```
 
+To wrap a table, nest its render array directly inside the wrapper. The `0` in
+the table's `tbody` marks where the rows belong.
+
+```php
+class WrappedTable extends \Tiptap\Nodes\Table
+{
+    public function renderHTML($node, $HTMLAttributes = [])
+    {
+        return ['div', ['class' => 'table-wrapper'], parent::renderHTML($node, $HTMLAttributes)];
+    }
+}
+```
+
 #### Extension priority
 
 Extensions are evaluated in the order of descending priority. By default, all Nodes, Marks, and Extensions, have a priority value of `100`.

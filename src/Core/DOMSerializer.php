@@ -304,7 +304,7 @@ class DOMSerializer
                     }
 
                     // ['div', 'span']
-                    if (isset($nextTag) && is_array($nextTag) && ! in_array(0, $nextTag, true)) {
+                    if (isset($nextTag) && is_array($nextTag) && ! $this->hasContentHole($nextTag)) {
                         if (! $this->isAnAttributeArray($nextTag)) {
                             $html[] = $this->renderOpeningTag($extension, $nodeOrMark, $nextTag);
                             $html[] = $this->renderClosingTag($nextTag);
@@ -313,7 +313,7 @@ class DOMSerializer
 
                     // ['div', ?, 'span']
                     if (is_integer($index) && $nextTag = $renderHTML[$index + 2] ?? null) {
-                        if (! in_array(0, $nextTag, true)) {
+                        if (! $this->hasContentHole($nextTag)) {
                             if (! $this->isAnAttributeArray($nextTag)) {
                                 $html[] = $this->renderOpeningTag($extension, $nodeOrMark, $nextTag);
                                 $html[] = $this->renderClosingTag($nextTag);
@@ -324,7 +324,7 @@ class DOMSerializer
                     continue;
                 }
                 // ['tbody', 0]
-                elseif (is_array($renderInstruction) && in_array(0, $renderInstruction, true)) {
+                elseif (is_array($renderInstruction) && $this->hasContentHole($renderInstruction)) {
                     $html[] = $this->renderOpeningTag($extension, $nodeOrMark, $renderInstruction);
                 }
                 // ['class' => 'foobar']
@@ -337,6 +337,21 @@ class DOMSerializer
         }
 
         throw new \Exception('[renderOpeningTag] Failed to use renderHTML: ' . json_encode($renderHTML));
+    }
+
+    private function hasContentHole(array $tag): bool
+    {
+        if ($this->isAnAttributeArray($tag)) {
+            return false;
+        }
+
+        foreach ($tag as $part) {
+            if ($part === 0 || (is_array($part) && $this->hasContentHole($part))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function isAnAttributeArray($items): bool
@@ -389,7 +404,7 @@ class DOMSerializer
                     $html[] = "</{$renderInstruction}>";
                 }
                 // ['div', 0]
-                elseif (is_array($renderInstruction) && in_array(0, $renderInstruction, true)) {
+                elseif (is_array($renderInstruction) && $this->hasContentHole($renderInstruction)) {
                     $html[] = $this->renderClosingTag($renderInstruction);
                 }
             }

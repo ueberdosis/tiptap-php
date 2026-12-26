@@ -96,13 +96,20 @@ class DOMParser
 
                 array_push($nodes, $item);
             } elseif ($class = $this->getMarkFor($child)) {
-                array_push($this->storedMarks, $this->parseAttributes($class, $child));
+                $mark = $this->parseAttributes($class, $child);
+                $isNewMark = ! in_array($mark, $this->storedMarks, true);
+
+                if ($isNewMark) {
+                    array_push($this->storedMarks, $mark);
+                }
 
                 if ($child->hasChildNodes()) {
                     $nodes = array_merge($nodes, $this->processChildren($child));
                 }
 
-                array_pop($this->storedMarks);
+                if ($isNewMark) {
+                    array_pop($this->storedMarks);
+                }
             } elseif ($child->hasChildNodes()) {
                 $nodes = array_merge($nodes, $this->processChildren($child));
             }

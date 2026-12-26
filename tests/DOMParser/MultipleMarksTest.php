@@ -30,3 +30,16 @@ test('multiple marks are rendered correctly', function () {
         ],
     ]);
 });
+
+test('nested tags of the same mark add the mark once', function () {
+    $html = '<p><strong>One <b>Two</b> Three</strong> Four</p>';
+
+    $document = (new Editor)->setContent($html)->getDocument();
+
+    expect($document['content'][0]['content'])->toEqual([
+        ['type' => 'text', 'text' => 'One ', 'marks' => [['type' => 'bold']]],
+        ['type' => 'text', 'text' => 'Two', 'marks' => [['type' => 'bold']]],
+        ['type' => 'text', 'text' => ' Three', 'marks' => [['type' => 'bold']]],
+        ['type' => 'text', 'text' => ' Four'],
+    ]);
+});
